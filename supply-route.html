@@ -66,6 +66,34 @@
     .account-form .actions{margin-top:2px}.account-info{background:#f3edda;border-radius:10px;padding:12px;color:#493a1b;font-size:13px}
     .truck-stage{padding:0 16px 14px}.truck-scene{width:100%;height:auto;background:#e8f0e9;border:1px solid var(--line);border-radius:12px}
     .truck-marker{pointer-events:none}.busy .section-nav,.busy .board,.busy .page:not(.dispatch-page){pointer-events:none;opacity:.75}
+    .tracker{padding:16px 18px;margin-bottom:16px;background:linear-gradient(120deg,#e1f0e8,#fffefa)}
+    .tracker-head,.tracker-stops,.cargo-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
+    .tracker-state{background:var(--mint);color:var(--deep);border:1px solid #bdd5c7;border-radius:20px;padding:5px 10px;font-size:12px;font-weight:750}
+    .tracker-road{height:64px;position:relative;margin:6px 25px 0;display:flex;align-items:flex-end}
+    .road-line{position:absolute;bottom:5px;left:0;right:0;height:15px;border-radius:8px;background:#58716b;overflow:hidden;border:2px solid #415b53}
+    .road-line:after{content:"";position:absolute;inset:5px 0 auto;height:2px;background:repeating-linear-gradient(90deg,#f5d889 0 14px,transparent 14px 24px)}
+    .road-fill{position:absolute;left:0;bottom:0;height:100%;background:#2f8771;width:0}
+    .tracker-van{position:absolute;bottom:13px;left:0;transform:translateX(-50%);width:58px;height:37px;will-change:left}
+    .road-stop{position:absolute;bottom:1px;width:23px;height:23px;border-radius:50%;background:var(--gold);border:3px solid var(--deep);transform:translateX(-50%)}
+    .road-stop.end{left:100%}.road-stop.start{left:0}
+    .tracker-stops{font-size:14px;font-weight:750}.tracker-stops span:last-child{text-align:right}
+    .tracker-progress{height:4px;background:#c6d8cb;border-radius:5px;overflow:hidden;margin-top:10px}
+    .tracker-progress span{display:block;height:100%;width:0;background:var(--teal)}
+    .cargo-bay{margin-top:16px;padding:18px}.cargo-heading{flex-wrap:wrap;margin-bottom:12px}
+    .cargo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:5px;padding:12px;max-width:760px;background:#edf2e9;border:1px solid var(--line);border-radius:12px}
+    .crate{display:grid;place-items:center;aspect-ratio:1;border-radius:5px;background:#fffefa;border:1px solid #d4ded3}
+    .crate svg{width:88%;height:88%;max-width:42px}
+    .crate .front{fill:var(--front)}.crate .side{fill:var(--side)}.crate .top{fill:var(--top)}
+    .crate svg{stroke:#35483e;stroke-width:1.4;stroke-linejoin:round}
+    .crate.produce,.cargo-key.produce{--front:#91b45d;--side:#65843b;--top:#c1d88b;--key:#91b45d}
+    .crate.hardware,.cargo-key.hardware{--front:#8e9daa;--side:#657885;--top:#b9c7d0;--key:#8e9daa}
+    .crate.textiles,.cargo-key.textiles{--front:#c080a9;--side:#965978;--top:#e6b1cf;--key:#c080a9}
+    .crate.electronics,.cargo-key.electronics{--front:#d6a454;--side:#a67a35;--top:#f1d590;--key:#d6a454}
+    .crate.empty{background:transparent;border:1px dashed #b7c7b8}.crate.empty svg{fill:none;stroke:#a8b9aa;stroke-width:1.4}
+    .cargo-legend{display:flex;gap:8px 14px;flex-wrap:wrap;margin-top:12px;font-size:12px;color:var(--muted)}
+    .cargo-key:before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--key);margin-right:5px}
+    .cargo-key.empty{--key:#d5dfd3}
+    @media(prefers-reduced-motion:reduce){.tracker-van{will-change:auto}}
     .save-status{font-size:12px;color:var(--muted);margin-top:8px}
     @media(max-width:760px){.section-grid{grid-template-columns:1fr}}
     @media(max-width:900px){.board{grid-template-columns:1fr}.map-wrap{max-width:570px;margin:auto}#route-map{max-height:390px}.summary-grid{grid-template-columns:repeat(3,1fr)}}
@@ -97,6 +125,24 @@
       <button data-section="player" id="player-tab">Player login</button>
     </nav>
     <div id="dispatch" class="page dispatch-page">
+    <section class="card tracker" aria-labelledby="tracker-title">
+      <div class="tracker-head"><div><div class="eyebrow">Live transport</div><h2 id="tracker-title">Van tracker</h2></div>
+        <span class="tracker-state" id="tracker-state">Parked</span></div>
+      <div class="tracker-road" aria-hidden="true">
+        <div class="road-line"><div class="road-fill" id="road-fill"></div></div>
+        <i class="road-stop start"></i><i class="road-stop end" id="road-end" hidden></i>
+        <svg class="tracker-van" id="tracker-van" viewBox="0 0 64 40" fill="none">
+          <rect x="3" y="4" width="38" height="27" rx="4" fill="#12685d" stroke="#104b44" stroke-width="2"/>
+          <path d="M41 13 H50 L61 23 V31 H41Z" fill="#f5d889" stroke="#104b44" stroke-width="2" stroke-linejoin="round"/>
+          <path d="M45 16 H49 L56 23 H45Z" fill="#b9dcdf" stroke="#104b44" stroke-width="1.5"/>
+          <circle cx="14" cy="32" r="5" fill="#19313b"/><circle cx="51" cy="32" r="5" fill="#19313b"/>
+          <path d="M10 11 H31 M10 16 H26" stroke="#b9d9d0" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div class="tracker-stops"><span id="tracker-from"></span><span id="tracker-to"></span></div>
+      <p class="sub" id="tracker-detail"></p>
+      <div class="tracker-progress" id="tracker-progress" role="progressbar" aria-label="Van journey" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="tracker-progress-fill"></span></div>
+    </section>
     <div class="board">
       <section class="card" aria-labelledby="map-title">
         <div class="card-head"><div class="eyebrow">01 · Transport</div><h2 id="map-title">Route map</h2><p class="sub">Select a connected town to plan your next trip.</p></div>
@@ -140,6 +186,13 @@
           <div class="upgrade-list" id="upgrade-list"></div>
         </div>
       </div>
+    <section class="card cargo-bay" id="cargo-bay" aria-labelledby="cargo-title">
+      <div class="cargo-heading"><div><div class="eyebrow">Load monitor</div><h2 id="cargo-title">Cargo bay</h2></div>
+        <strong id="cargo-count"></strong></div>
+      <p class="sub">Each coloured box represents one crate on board. Outlined boxes show free space.</p>
+      <div id="cargo-grid" class="cargo-grid" aria-hidden="true"></div>
+      <div id="cargo-legend" class="cargo-legend"></div>
+    </section>
     </section>
     <section id="finance" class="page" hidden aria-labelledby="finance-title">
       <div class="section-grid">

@@ -4,6 +4,7 @@
   const E = window.SupplyRouteEngine;
   let state = E.createInitialState();
   let selected = null;
+  let lastJourney = null;
   let section = 'dispatch';
   let session = null;
   let locked = false;
@@ -57,6 +58,26 @@
     el('progress-fill').style.width = ((state.day - 1) / (state.maxDays - 1) * 100) + '%';
     el('event-note').textContent = state.activeEvent.note;
   }
+  function setTrackerProgress(value) {
+    const percent = Math.max(0, Math.min(100, value));
+    el('tracker-van').style.left = percent + '%';
+    el('road-fill').style.width = percent + '%';
+    el('tracker-progress-fill').style.width = percent + '%';
+    el('tracker-progress').setAttribute('aria-valuenow', String(Math.round(percent)));
+  }
+  function renderTracker(moving = false) {
+    const route = routesHere().find(r => r.to === selected);
+    const journey = route || (!selected && lastJourney && lastJourney.to === state.currentTown ? lastJourney : null);
+    const arrived = !route && Boolean(journey);
+    el('tracker-state').textContent = moving ? 'In transit' : route ? 'Route planned' : arrived ? 'Arrived' : 'Parked';
+    el('tracker-from').textContent = journey ? townName(journey.from) : townName(state.currentTown);
+    el('tracker-to').textContent = journey ? townName(journey.to) : 'Choose a destination';
+    el('road-end').hidden = !journey;
+    el('tracker-detail').textContent = journey
+      ? journey.days + (journey.days === 1 ? ' day' : ' days') + ' · ' + money(journey.fuel) + ' fuel'
+      : 'Select a connected town on the map to preview the journey.';
+    setTrackerProgress(arrived ? 100 : 0);
+  }
   function renderMap() {
     const available = routesHere();
     const roads = E.ROUTES.map(r => {
@@ -100,21 +121,44 @@
   function animateTrip(destination) {
     const from = E.TOWNS[state.currentTown], to = E.TOWNS[destination];
     const marker = el('map-truck');
-    if (!marker || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return Promise.resolve();
-    const bounds = marker.getBoundingClientRect();
-    if (bounds.top < 0 || bounds.bottom > window.innerHeight) el('route-map').scrollIntoView({ block: 'center' });
+    renderTracker(true);
+    el('tracker-title').scrollIntoView({ block: 'center' });
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setTrackerProgress(100);
+      return Promise.resolve();
+    }
     return new Promise(resolve => {
       let start;
       function frame(time) {
         if (start === undefined) start = time;
-        const t = Math.min(1, (time - start) / 1100);
+        const t = Math.min(1, (time - start) / 2400);
         const eased = t * t * (3 - 2 * t);
-        marker.setAttribute('transform', 'translate(' + (from.x + (to.x - from.x) * eased) +
+        setTrackerProgress(eased * 100);
+        if (marker) marker.setAttribute('transform', 'translate(' + (from.x + (to.x - from.x) * eased) +
           ' ' + (from.y + (to.y - from.y) * eased - 25) + ')');
         if (t < 1) requestAnimationFrame(frame); else resolve();
       }
       requestAnimationFrame(frame);
     });
+  }
+  function renderCargoBay() {
+    const crates = [];
+    for (const id of Object.keys(E.GOODS)) {
+      for (let i = 0; i < state.cargo[id]; i++) crates.push(id);
+    }
+    const used = crates.length;
+    const empty = state.cargoCapacity - used;
+    for (let i = 0; i < empty; i++) crates.push('empty');
+    const art = '<svg viewBox="0 0 36 36" focusable="false">' +
+      '<path class="top" d="M4 10 18 3 32 10 18 17Z"/>' +
+      '<path class="front" d="M4 10 18 17 V33 L4 25Z"/>' +
+      '<path class="side" d="M18 17 32 10 V25 L18 33Z"/>' +
+      '<path d="M11 7 25 14 M9 17 13 19" fill="none" stroke-linecap="round"/></svg>';
+    el('cargo-count').textContent = used + ' / ' + state.cargoCapacity + ' crates';
+    el('cargo-grid').innerHTML = crates.map(id => '<div class="crate ' + id + '">' + art + '</div>').join('');
+    el('cargo-legend').innerHTML = Object.entries(E.GOODS).map(([id, name]) =>
+      '<span class="cargo-key ' + id + '">' + name + ' · ' + state.cargo[id] + '</span>').join('') +
+      '<span class="cargo-key empty">Free space · ' + empty + '</span>';
   }
   function renderTravelDetail(routes) {
     const r = routes.find(route => route.to === selected);
@@ -202,7 +246,8 @@
       '</div><button class="primary" data-action="reset">Play Again</button>';
   }
   function render() {
-    renderStatus(); renderMap(); renderMarket(); renderUpgrades(); renderFinance(); renderSummary(); renderAccount();
+    renderStatus(); renderMap(); renderTracker(); renderMarket(); renderUpgrades(); renderCargoBay();
+    renderFinance(); renderSummary(); renderAccount();
   }
   function message(text, error) {
     el('notice').textContent = text;
@@ -211,7 +256,7 @@
   function selectTown(id) {
     if (finished() || !routesHere().some(r => r.to === id)) return;
     selected = id;
-    renderMap();
+    renderMap(); renderTracker();
     message('Route selected: ' + townName(id) + '. Review the trip before travelling.');
   }
   document.addEventListener('click', async event => {
@@ -232,15 +277,16 @@
       result = E.buyUpgrade(state, target.dataset.key);
       text = 'Upgrade installed for ' + money(result.cost || 0) + '.';
     } else if (action === 'travel') {
-      if (!selected || !routesHere().some(r => r.to === selected)) return;
+      const journey = routesHere().find(r => r.to === selected);
+      if (!journey) return;
       setLocked(true);
       message('Van en route to ' + townName(selected) + '…');
       try { await animateTrip(selected); } finally { setLocked(false); }
       result = E.travelTo(state, selected);
       text = 'Arrived in ' + townName(state.currentTown) + '. Fuel paid ' + money(result.fuel || 0) + '.';
-      if (result.ok) selected = null;
+      if (result.ok) { lastJourney = journey; selected = null; }
     } else if (action === 'reset') {
-      state = E.resetGame(); selected = null; render();
+      state = E.resetGame(); selected = null; lastJourney = null; render();
       showSection('dispatch'); queueSave();
       message('New run started in Millbrook.');
       return;
@@ -256,7 +302,7 @@
       try {
         await saveQueue;
         await window.SupplyRouteAccounts.save(session, E.serializeState(state));
-        session = null; state = E.createInitialState(); selected = null;
+        session = null; state = E.createInitialState(); selected = null; lastJourney = null;
         el('save-status').textContent = 'Signed out · Guest mode.';
         render(); showSection('dispatch'); message('Signed out. Your local profile is saved.');
       } catch { message('Could not save. You are still signed in.', true); }
@@ -287,7 +333,7 @@
       } else {
         const result = await window.SupplyRouteAccounts.signIn(name, password);
         const restored = E.restoreState(result.snapshot);
-        session = result.session; state = restored; selected = null;
+        session = result.session; state = restored; selected = null; lastJourney = null;
       }
       el('account-form').reset();
       el('save-status').textContent = 'Progress saved on this device.';

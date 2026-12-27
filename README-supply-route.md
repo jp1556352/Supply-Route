@@ -16,7 +16,7 @@ The market offers instant +1, +5, and Max trades. Prices vary slightly by day. E
 
 At Marketown, Cargo Rack adds 15, 20, then 25 crates for £250, £600, and £1,200. Fuel Saver reduces fuel costs to 0.85×, 0.70×, then 0.55× for £200, £500, and £1,000. Turbo Van costs £800 and removes one day from base two-day routes. Fuel payments are capped at available cash. The run ends on arrival at day 50, with a summary and a Play Again button.
 
-Use Dispatch to trade and watch the van travel. Vehicle shows your upgrades. Finance displays net worth, cash flow, a transaction ledger and working-capital loans. Credit is limited to £2,000 outstanding when borrowing. Interest accrues at 0.5% per travel day, compounded daily. Repay from available cash in Finance.
+Use Dispatch to trade and watch the van travel. The van tracker previews the selected route and shows journey progress. Vehicle shows your upgrades and a cargo bay with one box per crate and outlined spaces for unused capacity. Finance displays net worth, cash flow, a transaction ledger and working-capital loans. Credit is limited to £2,000 outstanding when borrowing. Interest accrues at 0.5% per travel day, compounded daily. Repay from available cash in Finance.
 
 ## Player profiles
 

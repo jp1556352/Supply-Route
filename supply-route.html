@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Supply Route · TradeFloorGames</title>
+  <style>
+    :root{color-scheme:light;--ink:#19313b;--muted:#536b70;--paper:#f5f3eb;--card:#fffefa;--line:#d8dfd7;--teal:#12685d;--deep:#104b44;--mint:#e1f0e8;--gold:#f5d889;--shadow:0 3px 12px #243e3510}
+    *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}
+    button,a{font:inherit}button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.48}a{color:var(--deep);text-underline-offset:3px}
+    :focus-visible{outline:3px solid #c17723;outline-offset:3px}
+    .shell{max-width:1390px;margin:auto;padding:22px clamp(14px,3vw,42px) 28px}
+    header{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;margin-bottom:22px}
+    .brand{display:flex;align-items:center;gap:14px}.mark{width:51px;height:51px;background:var(--deep);border-radius:15px;display:grid;place-items:center;color:#fff}
+    .eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:.17em;font-weight:800;color:var(--teal)}
+    h1,h2,h3,p{margin:0}h1{font-size:clamp(27px,3vw,40px);letter-spacing:-.055em;line-height:1.1}h2{font-size:22px;letter-spacing:-.035em}h3{font-size:16px}
+    nav{display:flex;gap:10px;flex-wrap:wrap}nav a{font-size:13px;font-weight:700;text-decoration:none;border:1px solid var(--line);background:var(--card);border-radius:9px;padding:9px 12px}nav a:hover{border-color:var(--teal)}
+    .status{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--deep);color:white;border-radius:17px 17px 0 0;overflow:hidden}
+    .metric{padding:16px 20px;min-width:0;border-right:1px solid #ffffff27}.metric:last-child{border:0}
+    .metric small{display:block;color:#b9d9d0;font-size:11px;font-weight:750;letter-spacing:.12em;text-transform:uppercase}
+    .metric strong{display:block;font-size:clamp(19px,2.3vw,29px);letter-spacing:-.04em;white-space:nowrap}.metric em{font-size:14px;font-style:normal;color:#c5e1d7}
+    .progress{height:4px;background:#0b3934}.progress span{display:block;height:100%;background:var(--gold)}
+    .event{display:flex;align-items:center;gap:12px;background:#f8e8b8;border:1px solid #e4ce8f;border-radius:0 0 15px 15px;padding:10px 16px;color:#493a1b}
+    .event b{font-size:11px;text-transform:uppercase;letter-spacing:.1em;white-space:nowrap}.event-icon{font-size:21px}
+    .board{display:grid;grid-template-columns:minmax(0,.88fr) minmax(0,1.12fr);gap:18px;margin-top:18px;align-items:start}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:17px;box-shadow:var(--shadow);overflow:hidden}
+    .card-head{padding:17px 18px 12px}.sub{font-size:13px;color:var(--muted);margin-top:3px}
+    .map-wrap{margin:0 14px;background:#e8f0e9;border:1px solid #c6d8cb;border-radius:13px;overflow:hidden}
+    #route-map{display:block;width:100%;height:auto;max-height:440px}
+    .map-route{stroke:#99ada0;stroke-width:3;stroke-dasharray:5 6;fill:none}
+    .map-route.available{stroke:var(--teal);stroke-width:4;stroke-dasharray:none;cursor:pointer}
+    .route-hit{stroke:transparent;stroke-width:20;cursor:pointer}
+    .map-town{cursor:default}.map-town.reachable{cursor:pointer}.map-town text{font-size:12px;font-weight:750;fill:var(--ink);paint-order:stroke;stroke:#e8f0e9;stroke-width:4px;stroke-linejoin:round}
+    .map-town circle{fill:#fffefa;stroke:var(--teal);stroke-width:2.5}.map-town.current circle{fill:var(--teal);stroke:#fff;stroke-width:3}
+    .legend{display:flex;gap:14px;flex-wrap:wrap;padding:9px 17px;color:var(--muted);font-size:12px}
+    .legend i{display:inline-block;width:14px;height:3px;background:var(--teal);vertical-align:middle;margin-right:5px}.legend i.dashed{background:repeating-linear-gradient(to right,#99ada0 0 4px,transparent 4px 7px)}
+    .routes{padding:4px 16px 17px;display:grid;gap:7px}.routes h3{margin:3px 0}
+    .route-btn{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--line);border-radius:9px;background:#f6f8f2;color:var(--ink);padding:9px 11px;text-align:left}
+    .route-btn:hover,.route-btn.selected{border-color:var(--teal);background:var(--mint)}.route-btn small{color:var(--muted);white-space:nowrap}
+    .travel-detail{padding:11px;border-radius:10px;background:var(--mint);font-size:13px;display:flex;gap:10px;align-items:center;justify-content:space-between}
+    .primary{background:var(--teal);border:1px solid var(--teal);color:white;border-radius:9px;padding:9px 13px;font-weight:750}.primary:hover:not(:disabled){background:var(--deep)}
+    .right{display:grid;gap:16px}.table-wrap{padding:0 15px 15px;overflow-x:auto}
+    table{border-collapse:collapse;width:100%;font-size:13px}th{text-align:left;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.08em;background:#f0f3ec}th,td{padding:10px 7px;border-bottom:1px solid var(--line);vertical-align:middle}
+    th:first-child{border-radius:7px 0 0 7px}th:last-child{border-radius:0 7px 7px 0}td:first-child{font-weight:750}td .owned{display:block;font-size:11px;font-weight:500;color:var(--muted)}
+    .price{font-weight:800;font-size:16px;display:block;white-space:nowrap}.quick{display:flex;gap:3px;margin-top:4px}
+    .quick button,.upgrade-btn{border:1px solid #b9d1c5;background:#eef6ef;color:var(--deep);border-radius:6px;font-size:11px;font-weight:750;padding:4px 6px;white-space:nowrap}
+    .quick button:hover:not(:disabled),.upgrade-btn:hover:not(:disabled){background:#d7ebdf;border-color:var(--teal)}
+    .upgrade-list{padding:0 16px 15px;display:grid;gap:8px}.upgrade{display:flex;gap:9px;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:10px;padding:10px 11px;background:#f8f8f2}
+    .upgrade small{display:block;color:var(--muted);font-size:12px}.upgrade-btn{font-size:12px;padding:7px 9px}
+    .notice{min-height:24px;margin:12px 2px 0;color:var(--deep);font-weight:650;font-size:14px}.notice.error{color:#99421d}
+    .summary{margin-top:18px;padding:20px;background:var(--card);border:2px solid var(--teal);border-radius:16px}.summary[hidden]{display:none}
+    .summary-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:14px 0}.summary-grid div{background:var(--mint);border-radius:9px;padding:10px}.summary-grid small,.summary-grid strong{display:block}.summary-grid small{color:var(--muted)}.summary-grid strong{font-size:19px}
+    footer{margin-top:14px;font-size:12px;color:var(--muted)}
+    @media(max-width:900px){.board{grid-template-columns:1fr}.map-wrap{max-width:570px;margin:auto}#route-map{max-height:390px}.summary-grid{grid-template-columns:repeat(3,1fr)}}
+    @media(max-width:520px){.shell{padding:14px 10px}.metric{padding:10px 8px}.metric strong{font-size:17px}.metric em{font-size:11px}.metric small{font-size:9px;letter-spacing:.04em}.event{align-items:flex-start;font-size:13px}.table-wrap{padding:0 7px 10px}th,td{padding:8px 4px}.quick{gap:2px}.quick button{padding:4px 3px}.summary-grid{grid-template-columns:repeat(2,1fr)}}
+  </style>
+  <script defer src="./src/gameEngine.js"></script>
+  <script defer src="./src/gameUi.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <div class="brand">
+        <div class="mark" aria-hidden="true"><svg width="34" height="34" viewBox="0 0 36 36" fill="none"><path d="M5 25 13 10 23 22 31 8" stroke="#f5d889" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><g fill="#fffefa"><circle cx="5" cy="25" r="3.5"/><circle cx="13" cy="10" r="3.5"/><circle cx="23" cy="22" r="3.5"/><circle cx="31" cy="8" r="3.5"/></g></svg></div>
+        <div><div class="eyebrow">TradeFloorGames · Tier 2</div><h1>Supply Route</h1></div>
+      </div>
+      <nav aria-label="Site links"><a href="https://jp1556352.github.io/TradeFloorGames/">← TradeFloorGames</a><a href="https://github.com/jp1556352/Supply-Route">GitHub repository ↗</a></nav>
+    </header>
+    <section aria-label="Run status">
+      <div id="status" class="status"></div>
+      <div class="progress" aria-hidden="true"><span id="progress-fill"></span></div>
+      <div class="event"><span class="event-icon" aria-hidden="true">✦</span><b>Route event</b><span id="event-note"></span></div>
+    </section>
+    <section id="summary" class="summary" hidden aria-label="End of run summary"></section>
+    <div class="board">
+      <section class="card" aria-labelledby="map-title">
+        <div class="card-head"><div class="eyebrow">01 · Transport</div><h2 id="map-title">Route map</h2><p class="sub">Select a connected town to plan your next trip.</p></div>
+        <div class="map-wrap"><svg id="route-map" viewBox="0 0 450 405" aria-label="Five-town route map"></svg></div>
+        <div class="legend"><span><i></i>Available route</span><span><i class="dashed"></i>Other route</span><span>● Current town</span></div>
+        <div id="routes" class="routes"></div>
+      </section>
+      <div class="right">
+        <section class="card" aria-labelledby="market-title">
+          <div class="card-head"><div class="eyebrow">02 · Trading</div><h2 id="market-title">Town market</h2><p class="sub">Prices per crate. Choose a quantity to trade instantly.</p></div>
+          <div class="table-wrap"><table><thead><tr><th scope="col">Goods</th><th scope="col">Buy</th><th scope="col">Sell</th></tr></thead><tbody id="market-body"></tbody></table></div>
+        </section>
+        <section class="card" aria-labelledby="upgrade-title">
+          <div class="card-head"><div class="eyebrow">03 · Vehicle</div><h2 id="upgrade-title">Van upgrades</h2><p class="sub" id="upgrade-note"></p></div>
+          <div class="upgrade-list" id="upgrade-list"></div>
+        </section>
+      </div>
+    </div>
+    <p id="notice" class="notice" role="status" aria-live="polite">Buy low, travel to a town that pays more, then sell.</p>
+    <footer>Supply Route · 50-day logistics trading run</footer>
+  </main>
+</body>
+</html>

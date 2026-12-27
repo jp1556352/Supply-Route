@@ -6,7 +6,7 @@ A lightweight, single-screen 50-day trading game for **TradeFloorGames Tier 2**.
 
 Open `supply-route.html` directly in a browser. No install, build step, or server is required. For a local HTTP preview, run `python -m http.server 8000` from the repository root and open `http://localhost:8000/supply-route.html`.
 
-For GitHub Pages, select **Settings → Pages → Deploy from a branch**, then choose `main` and `/ (root)`. Once Pages has published, open [Supply Route](https://jp1556352.github.io/Supply-Route/supply-route.html). The page uses relative script paths and works under the repository subdirectory.
+For GitHub Pages, select **Settings → Pages → Deploy from a branch**, then choose `main` and `/ (root)`. Open [Supply Route](https://jp1556352.github.io/Supply-Route/). The root landing page redirects to `supply-route.html`, which also works directly. The page uses relative script paths and works under the repository subdirectory.
 
 ## Play
 

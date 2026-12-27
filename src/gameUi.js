@@ -4,12 +4,46 @@
   const E = window.SupplyRouteEngine;
   let state = E.createInitialState();
   let selected = null;
+  let section = 'dispatch';
+  let session = null;
+  let locked = false;
+  let saveQueue = Promise.resolve();
   const el = id => document.getElementById(id);
   const money = n => '£' + n.toLocaleString('en-GB', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
   const townName = id => E.TOWNS[id].name;
   const finished = () => state.phase !== 'playing';
   const disabled = condition => condition ? ' disabled' : '';
   const routesHere = () => E.getAvailableRoutes(state, state.currentTown);
+  const escapeHtml = value => String(value).replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+  function setLocked(value) {
+    locked = value;
+    document.body.classList.toggle('busy', value);
+  }
+  function showSection(id) {
+    if (!['dispatch', 'vehicle', 'finance', 'player'].includes(id)) return;
+    section = id;
+    for (const name of ['dispatch', 'vehicle', 'finance', 'player']) el(name).hidden = name !== id;
+    document.querySelectorAll('[data-section]').forEach(button => {
+      if (button.dataset.section === id) button.setAttribute('aria-current', 'page');
+      else button.removeAttribute('aria-current');
+    });
+  }
+  function queueSave() {
+    if (!session) return;
+    const current = session, snapshot = E.serializeState(state);
+    el('save-status').textContent = 'Saving locally…';
+    saveQueue = saveQueue.then(() => window.SupplyRouteAccounts.save(current, snapshot))
+      .then(() => { if (session === current) el('save-status').textContent = 'Progress saved on this device.'; })
+      .catch(() => { if (session === current) el('save-status').textContent = 'Save failed. Check browser storage permissions.'; });
+  }
+  function renderAccount() {
+    el('account-form').hidden = Boolean(session);
+    el('signed-in').hidden = !session;
+    el('player-tab').textContent = session ? 'Player · ' + session.name : 'Player login';
+    if (session) el('signed-name').textContent = 'Signed in locally as ' + session.name + '.';
+  }
 
   function renderStatus() {
     const metrics = [
@@ -50,12 +84,37 @@
       '<path d="M-20 360 Q35 310 69 365 T172 392 T268 370 T375 394 T470 352"/>' +
       '<path d="M-20 375 Q35 325 69 380 T172 407 T268 385 T375 409 T470 367"/></g>' +
       '<path d="M273 -10 Q245 44 271 96 T269 184 T287 257 T266 324 T287 420" fill="none" stroke="#c5dfe0" stroke-width="17" opacity=".85"/>' +
-      roads + nodes;
+      roads + nodes + truckMarker(E.TOWNS[state.currentTown].x, E.TOWNS[state.currentTown].y - 25);
     el('routes').innerHTML = '<h3>Connected towns</h3>' + (finished() ? '<p class="sub">This run is complete.</p>' :
       available.map(r => '<button class="route-btn' + (selected === r.to ? ' selected' : '') +
         '" data-town="' + r.to + '" aria-pressed="' + (selected === r.to) + '"><b>' + townName(r.to) +
         '</b><small>' + r.days + (r.days === 1 ? ' day' : ' days') + ' · ' + money(r.fuel) + ' fuel</small></button>').join('') +
       renderTravelDetail(available));
+  }
+  function truckMarker(x, y) {
+    return '<g id="map-truck" class="truck-marker" transform="translate(' + x + ' ' + y + ')">' +
+      '<rect x="-15" y="-8" width="19" height="13" rx="2" fill="#12685d" stroke="#fffefa" stroke-width="1.5"/>' +
+      '<path d="M4 -5 H10 L15 0 V5 H4Z" fill="#f5d889" stroke="#19313b" stroke-width="1.4"/>' +
+      '<circle cx="-9" cy="6" r="3" fill="#19313b"/><circle cx="10" cy="6" r="3" fill="#19313b"/></g>';
+  }
+  function animateTrip(destination) {
+    const from = E.TOWNS[state.currentTown], to = E.TOWNS[destination];
+    const marker = el('map-truck');
+    if (!marker || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return Promise.resolve();
+    const bounds = marker.getBoundingClientRect();
+    if (bounds.top < 0 || bounds.bottom > window.innerHeight) el('route-map').scrollIntoView({ block: 'center' });
+    return new Promise(resolve => {
+      let start;
+      function frame(time) {
+        if (start === undefined) start = time;
+        const t = Math.min(1, (time - start) / 1100);
+        const eased = t * t * (3 - 2 * t);
+        marker.setAttribute('transform', 'translate(' + (from.x + (to.x - from.x) * eased) +
+          ' ' + (from.y + (to.y - from.y) * eased - 25) + ')');
+        if (t < 1) requestAnimationFrame(frame); else resolve();
+      }
+      requestAnimationFrame(frame);
+    });
   }
   function renderTravelDetail(routes) {
     const r = routes.find(route => route.to === selected);
@@ -87,6 +146,11 @@
   function renderUpgrades() {
     const atShop = state.currentTown === 'marketown';
     el('upgrade-note').textContent = atShop ? 'Marketown workshop is open.' : 'Visit Marketown to purchase upgrades.';
+    el('vehicle-location').textContent = 'Parked in ' + townName(state.currentTown) + '.';
+    el('vehicle-stats').textContent = state.cargoCapacity + ' crates capacity · ' +
+      [100, 85, 70, 55][state.upgrades.fuelSaver] + '% base fuel cost · Turbo ' + (state.upgrades.turboVan ? 'on' : 'off');
+    el('fleet-status').innerHTML = '<p>' + state.cargoCapacity + ' crate capacity · ' +
+      [100, 85, 70, 55][state.upgrades.fuelSaver] + '% fuel cost</p><div class="actions"><button class="secondary" data-section="vehicle">Open vehicle workshop</button></div>';
     el('upgrade-list').innerHTML = Object.entries(E.UPGRADES).map(([id, u]) => {
       const tier = state.upgrades[id], cost = u.costs[tier], max = cost === undefined;
       const effect = max ? u.effects[u.effects.length - 1] : u.effects[tier];
@@ -98,6 +162,30 @@
         '"' + disabled(finished() || !atShop || max || state.cash < cost) + '>' + (max ? 'Maxed' : 'Buy ' + money(cost)) + '</button></div>';
     }).join('');
   }
+  function renderFinance() {
+    const f = E.getFinance(state);
+    const metrics = [
+      ['Net worth', money(f.netWorth)], ['Outstanding debt', money(f.debt)],
+      ['Cash received', money(f.cashIn)], ['Cash spent', money(f.cashOut)],
+      ['Cargo at cost', money(f.inventoryValue)], ['Interest accrued', money(f.interestPaidOrAccrued)]
+    ];
+    el('finance-metrics').innerHTML = metrics.map(([label, value]) =>
+      '<div><small>' + label + '</small><strong>' + value + '</strong></div>').join('');
+    const available = Math.max(0, f.creditLimit - f.debt);
+    el('credit-status').textContent = money(available) + ' available · ' + money(f.debt) + ' owed';
+    document.querySelectorAll('#credit-actions button').forEach(button => {
+      const action = button.dataset.action, amount = Number(button.dataset.amount);
+      button.disabled = finished() || (action === 'borrow' ? amount > available :
+        action === 'repay' ? amount > state.cash || amount > f.debt : !Math.min(state.cash, f.debt));
+    });
+    el('ledger-body').innerHTML = f.ledger.map(entry => {
+      const amount = entry.amount;
+      return '<tr><td>' + Number(entry.day) + '</td><td>' + escapeHtml(entry.label) +
+        '</td><td class="' + (amount > 0 ? 'positive' : amount < 0 ? 'negative' : '') + '">' +
+        (amount > 0 ? '+' : amount < 0 ? '−' : '') + money(Math.abs(amount)) +
+        '</td><td>' + money(entry.balance) + '</td></tr>';
+    }).join('');
+  }
   function renderSummary() {
     const summary = el('summary');
     summary.hidden = !finished();
@@ -105,7 +193,8 @@
     const entries = [
       ['Final cash', money(state.cash)], ['Total profit', money(state.stats.totalProfit)],
       ['Trips completed', state.stats.trips], ['Best single trade', money(state.stats.bestTrade)],
-      ['Upgrades unlocked', Object.values(state.upgrades).reduce((a, b) => a + b, 0)]
+      ['Upgrades unlocked', Object.values(state.upgrades).reduce((a, b) => a + b, 0)],
+      ['Net worth', money(E.getFinance(state).netWorth)], ['Debt remaining', money(E.getFinance(state).debt)]
     ];
     summary.innerHTML = '<div class="eyebrow">Day 50 · Run complete</div><h2>Run summary</h2>' +
       '<div class="summary-grid">' + entries.map(([label, value]) =>
@@ -113,7 +202,7 @@
       '</div><button class="primary" data-action="reset">Play Again</button>';
   }
   function render() {
-    renderStatus(); renderMap(); renderMarket(); renderUpgrades(); renderSummary();
+    renderStatus(); renderMap(); renderMarket(); renderUpgrades(); renderFinance(); renderSummary(); renderAccount();
   }
   function message(text, error) {
     el('notice').textContent = text;
@@ -125,7 +214,10 @@
     renderMap();
     message('Route selected: ' + townName(id) + '. Review the trip before travelling.');
   }
-  document.addEventListener('click', event => {
+  document.addEventListener('click', async event => {
+    if (locked) return;
+    const tab = event.target.closest('[data-section]');
+    if (tab) { showSection(tab.dataset.section); return; }
     const target = event.target.closest('[data-action], [data-town]');
     if (!target || target.hasAttribute('disabled')) return;
     if (target.dataset.town) { selectTown(target.dataset.town); return; }
@@ -140,23 +232,69 @@
       result = E.buyUpgrade(state, target.dataset.key);
       text = 'Upgrade installed for ' + money(result.cost || 0) + '.';
     } else if (action === 'travel') {
+      if (!selected || !routesHere().some(r => r.to === selected)) return;
+      setLocked(true);
+      message('Van en route to ' + townName(selected) + '…');
+      try { await animateTrip(selected); } finally { setLocked(false); }
       result = E.travelTo(state, selected);
       text = 'Arrived in ' + townName(state.currentTown) + '. Fuel paid ' + money(result.fuel || 0) + '.';
       if (result.ok) selected = null;
     } else if (action === 'reset') {
       state = E.resetGame(); selected = null; render();
+      showSection('dispatch'); queueSave();
       message('New run started in Millbrook.');
+      return;
+    } else if (action === 'borrow') {
+      result = E.borrowCash(state, Number(target.dataset.amount));
+      text = 'Loan advanced: ' + money(result.amount || 0) + '.';
+    } else if (action === 'repay' || action === 'repay-all') {
+      const amount = action === 'repay' ? Number(target.dataset.amount) : Math.min(state.cash, E.getFinance(state).debt);
+      result = E.repayLoan(state, amount);
+      text = 'Loan repayment: ' + money(result.amount || 0) + '.';
+    } else if (action === 'signout') {
+      setLocked(true);
+      try {
+        await saveQueue;
+        await window.SupplyRouteAccounts.save(session, E.serializeState(state));
+        session = null; state = E.createInitialState(); selected = null;
+        el('save-status').textContent = 'Signed out · Guest mode.';
+        render(); showSection('dispatch'); message('Signed out. Your local profile is saved.');
+      } catch { message('Could not save. You are still signed in.', true); }
+      finally { setLocked(false); }
       return;
     } else return;
     render();
+    if (result.ok) queueSave();
     message(result.ok ? text : result.error, !result.ok);
     if (finished()) el('summary').scrollIntoView({ block: 'nearest' });
   });
   document.addEventListener('keydown', event => {
+    if (locked) return;
     const target = event.target.closest('g[data-town]');
     if (target && (event.key === 'Enter' || event.key === ' ')) {
       event.preventDefault(); selectTown(target.dataset.town);
     }
+  });
+  el('account-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (locked || session) return;
+    const name = el('account-name').value, password = el('account-password').value;
+    const mode = event.submitter && event.submitter.value;
+    setLocked(true);
+    try {
+      if (mode === 'create') {
+        session = await window.SupplyRouteAccounts.create(name, password, E.serializeState(state));
+      } else {
+        const result = await window.SupplyRouteAccounts.signIn(name, password);
+        const restored = E.restoreState(result.snapshot);
+        session = result.session; state = restored; selected = null;
+      }
+      el('account-form').reset();
+      el('save-status').textContent = 'Progress saved on this device.';
+      render(); showSection('dispatch'); message('Signed in locally as ' + session.name + '.');
+    } catch (error) {
+      el('save-status').textContent = error.message || 'Unable to access local profiles.';
+    } finally { setLocked(false); }
   });
   render();
 })();

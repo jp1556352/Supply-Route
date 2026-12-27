@@ -28,6 +28,9 @@
     turboVan: { name: 'Turbo Van', costs: [800], effects: ['−1 day on 2-day routes'] }
   });
   const basis = Symbol('cargo cost basis');
+  const finance = Symbol('finance record');
+  const CREDIT_LIMIT = 2000;
+  const DAILY_RATE = 0.005;
   const ids = Object.keys(GOODS);
   const towns = Object.keys(TOWNS);
   const round = n => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -36,6 +39,19 @@
   const validQty = qty => Number.isSafeInteger(qty) && qty > 0;
   const routeId = r => [r.a, r.b].sort().join(':');
   const cargoUsed = state => ids.reduce((n, id) => n + state.cargo[id], 0);
+  function attachRecords(state, costs, accounts) {
+    Object.defineProperty(state, basis, { value: costs });
+    Object.defineProperty(state, finance, { value: accounts });
+    return state;
+  }
+  function record(state, category, label, amount) {
+    const f = state[finance];
+    if (!f) return;
+    if (amount > 0) f.cashIn = round(f.cashIn + amount);
+    if (amount < 0) f.cashOut = round(f.cashOut - amount);
+    f.ledger.unshift({ day: state.day, category, label, amount, balance: state.cash });
+    f.ledger.length = Math.min(f.ledger.length, 100);
+  }
   function createInitialState() {
     const state = {
       day: 1, maxDays: 50, cash: 500, currentTown: 'millbrook', cargoCapacity: 20,
@@ -44,8 +60,10 @@
       activeEvent: { type: 'festival', town: 'harborport', note: 'Local Festival boosts sell prices in Harborport.' },
       stats: { trips: 0, totalRevenue: 0, totalProfit: 0, bestTrade: 0 }, phase: 'playing'
     };
-    Object.defineProperty(state, basis, { value: Object.fromEntries(ids.map(id => [id, 0])) });
-    return state;
+    return attachRecords(state, Object.fromEntries(ids.map(id => [id, 0])), {
+      debt: 0, interestPaidOrAccrued: 0, cashIn: 0, cashOut: 0,
+      ledger: [{ day: 1, category: 'opening', label: 'Starting capital', amount: 500, balance: 500 }]
+    });
   }
   function resetGame() { return createInitialState(); }
   function getTownPrices(state, townId) {
@@ -83,6 +101,7 @@
     state.cash = round(state.cash - cost);
     state.cargo[goodId] += qty;
     state[basis][goodId] = round(state[basis][goodId] + cost);
+    record(state, 'purchase', 'Bought ' + qty + ' ' + GOODS[goodId], -cost);
     return { ok: true, cost };
   }
   function sellCargo(state, goodId, qty) {
@@ -99,6 +118,7 @@
     state.stats.totalRevenue = round(state.stats.totalRevenue + revenue);
     state.stats.totalProfit = round(state.stats.totalProfit + profit);
     state.stats.bestTrade = Math.max(state.stats.bestTrade, profit);
+    record(state, 'sale', 'Sold ' + qty + ' ' + GOODS[goodId], revenue);
     return { ok: true, revenue, profit };
   }
   function buyUpgrade(state, key) {
@@ -112,6 +132,7 @@
     state.cash = round(state.cash - cost);
     state.upgrades[key]++;
     if (key === 'cargoRack') state.cargoCapacity += [15, 20, 25][tier];
+    record(state, 'upgrade', UPGRADES[key].name + ' upgrade', -cost);
     return { ok: true, cost };
   }
   function eventForDay(day) {
@@ -133,15 +154,77 @@
     if (!route) return fail('Choose a connected town.');
     const paid = Math.min(state.cash, route.fuel);
     state.cash = round(state.cash - paid);
+    record(state, 'fuel', 'Fuel to ' + TOWNS[targetTownId].name, -paid);
+    const previousDay = state.day;
     state.day = Math.min(state.maxDays, state.day + route.days);
     state.currentTown = targetTownId;
     state.stats.trips++;
     state.activeEvent = eventForDay(state.day);
+    const f = state[finance];
+    if (f && f.debt > 0) {
+      let interest = 0;
+      for (let day = previousDay; day < state.day; day++) {
+        const daily = round(f.debt * DAILY_RATE);
+        f.debt = round(f.debt + daily);
+        interest = round(interest + daily);
+      }
+      f.interestPaidOrAccrued = round(f.interestPaidOrAccrued + interest);
+      if (interest) record(state, 'interest', 'Loan interest added to debt', 0);
+    }
     if (state.day >= state.maxDays) state.phase = 'run_complete';
     return { ok: true, fuel: paid, days: route.days };
   }
+  function getFinance(state) {
+    const f = state[finance];
+    if (!f) return null;
+    const inventoryValue = round(ids.reduce((sum, id) => sum + state[basis][id], 0));
+    return { ...f, ledger: f.ledger.map(entry => ({ ...entry })), creditLimit: CREDIT_LIMIT,
+      dailyRate: DAILY_RATE, inventoryValue, netWorth: round(state.cash + inventoryValue - f.debt) };
+  }
+  function borrowCash(state, amount) {
+    if (state.phase !== 'playing' || !state[finance]) return fail('The run is not active.');
+    if (!validQty(amount) || amount > CREDIT_LIMIT - state[finance].debt) return fail('Amount exceeds available credit.');
+    state[finance].debt = round(state[finance].debt + amount);
+    state.cash = round(state.cash + amount);
+    record(state, 'loan', 'Loan advance', amount);
+    return { ok: true, amount };
+  }
+  function repayLoan(state, amount) {
+    if (state.phase !== 'playing' || !state[finance]) return fail('The run is not active.');
+    if (!Number.isFinite(amount) || amount <= 0 || amount > state.cash || amount > state[finance].debt)
+      return fail('Repayment must fit your cash and outstanding debt.');
+    amount = round(amount);
+    if (!amount) return fail('Repayment is too small.');
+    state[finance].debt = round(state[finance].debt - amount);
+    state.cash = round(state.cash - amount);
+    record(state, 'repayment', 'Loan repayment', -amount);
+    return { ok: true, amount };
+  }
+  function serializeState(state) {
+    if (!state[basis] || !state[finance]) throw new Error('Missing run records.');
+    return JSON.stringify({ version: 1, state, costs: state[basis], accounts: state[finance] });
+  }
+  function restoreState(json) {
+    const data = JSON.parse(json);
+    const s = data && data.state, f = data && data.accounts;
+    const nonnegative = n => Number.isFinite(n) && n >= 0;
+    if (!data || data.version !== 1 || !s || !f || !data.costs ||
+        !Number.isInteger(s.day) || s.day < 1 || s.day > 50 || s.maxDays !== 50 ||
+        !own(TOWNS, s.currentTown) || !nonnegative(s.cash) ||
+        !Number.isInteger(s.cargoCapacity) || !s.cargo || !s.upgrades || !s.stats ||
+        !['playing', 'run_complete'].includes(s.phase) || !s.activeEvent ||
+        typeof s.activeEvent.note !== 'string' || !Array.isArray(f.ledger) ||
+        !nonnegative(f.debt) || !nonnegative(f.cashIn) || !nonnegative(f.cashOut) ||
+        !nonnegative(f.interestPaidOrAccrued) ||
+        ids.some(id => !Number.isInteger(s.cargo[id]) || s.cargo[id] < 0 || !nonnegative(data.costs[id])) ||
+        Object.keys(UPGRADES).some(id => !Number.isInteger(s.upgrades[id]) || s.upgrades[id] < 0 || s.upgrades[id] > UPGRADES[id].costs.length) ||
+        ['trips', 'totalRevenue', 'totalProfit', 'bestTrade'].some(id => !Number.isFinite(s.stats[id])) ||
+        cargoUsed(s) > s.cargoCapacity) throw new Error('This saved run is invalid.');
+    return attachRecords(s, data.costs, f);
+  }
   const api = { GOODS, TOWNS, ROUTES, UPGRADES, createInitialState, resetGame, getTownPrices,
-    getAvailableRoutes, cargoUsed, buyCargo, sellCargo, buyUpgrade, travelTo };
+    getAvailableRoutes, cargoUsed, buyCargo, sellCargo, buyUpgrade, travelTo, getFinance,
+    borrowCash, repayLoan, serializeState, restoreState };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;
     // Explicit properties also enable Node's CommonJS named-export detection for ESM imports.
@@ -154,6 +237,11 @@
     module.exports.buyUpgrade = buyUpgrade;
     module.exports.travelTo = travelTo;
     module.exports.cargoUsed = cargoUsed;
+    module.exports.getFinance = getFinance;
+    module.exports.borrowCash = borrowCash;
+    module.exports.repayLoan = repayLoan;
+    module.exports.serializeState = serializeState;
+    module.exports.restoreState = restoreState;
   }
   if (typeof window !== 'undefined') window.SupplyRouteEngine = api;
 })();

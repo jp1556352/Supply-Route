@@ -1,6 +1,6 @@
 # Supply Route
 
-A lightweight, single-screen 50-day trading game for **TradeFloorGames Tier 2**. It adds route planning and vehicle upgrades to the trading loop of Corner Shop Sprint while keeping the scope smaller than VentureEmpire.
+A lightweight 50-day trading game for **TradeFloorGames Tier 2**. It adds route planning, vehicle upgrades and company finances to the trading loop of Corner Shop Sprint while keeping the scope smaller than VentureEmpire.
 
 ## Run
 
@@ -16,8 +16,16 @@ The market offers instant +1, +5, and Max trades. Prices vary slightly by day. E
 
 At Marketown, Cargo Rack adds 15, 20, then 25 crates for £250, £600, and £1,200. Fuel Saver reduces fuel costs to 0.85×, 0.70×, then 0.55× for £200, £500, and £1,000. Turbo Van costs £800 and removes one day from base two-day routes. Fuel payments are capped at available cash. The run ends on arrival at day 50, with a summary and a Play Again button.
 
+Use Dispatch to trade and watch the van travel. Vehicle shows your upgrades. Finance displays net worth, cash flow, a transaction ledger and working-capital loans. Credit is limited to £2,000 outstanding when borrowing. Interest accrues at 0.5% per travel day, compounded daily. Repay from available cash in Finance.
+
+## Player profiles
+
+Player login creates or opens a profile in the current browser. Signed-in runs save automatically to local browser storage using a passphrase-derived encryption key. Guest runs are temporary. Profiles do not sync between devices or browsers, and there is no passphrase recovery. Clearing site data deletes local profiles. Use a unique passphrase and keep browser storage enabled. Web Crypto requires HTTPS or a supported local context.
+
 ## Engine
 
 `src/gameEngine.js` contains deterministic pricing, events, trading, and travel. Classic scripts expose `window.SupplyRouteEngine`; CommonJS consumers can use `require('./src/gameEngine.js')`. Node ESM consumers can import the named functions from the same file. In browser modules, import the file for its side effect and use the window global.
 
-Actions mutate the supplied state and return `{ ok: true, ... }` or `{ ok: false, error }`. Use `createInitialState()` or `resetGame()` to start a run. The engine tracks weighted cargo acquisition costs in a non-enumerable runtime record, so a JSON round trip alone cannot restore a playable run. Total profit is realized sale revenue minus acquisition cost, excluding fuel and upgrades. Best trade is the largest profit from a single sale.
+Actions mutate the supplied state and return `{ ok: true, ... }` or `{ ok: false, error }`. Use `createInitialState()` or `resetGame()` to start a run. Use `serializeState()` and `restoreState()` to preserve cargo costs and finance records. Total profit is realised sale revenue minus acquisition cost, excluding fuel and upgrades. Best trade is the largest profit from a single sale.
+
+Run the engine tests with `node --test tests/*.test.cjs`.
